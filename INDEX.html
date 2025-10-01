@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calorie & Weight Tracker</title>
+<style>
+body { font-family:'Segoe UI',sans-serif; background:#121212; color:#f0f0f0; margin:0; padding:0; }
+.container { max-width:400px; margin:0 auto; padding:20px; }
+h1,h2,h3{margin:10px 0;}
+.display-number{font-size:36px; font-weight:bold; margin-top:10px; color:#f39c12;}
+.card{background:#1e1e1e; padding:20px; border-radius:15px; margin-bottom:20px; box-shadow:0 4px 12px rgba(0,0,0,0.6);}
+.button-row{display:flex; justify-content:space-around; margin-top:20px;}
+.button-row button{flex:1; margin:0 10px; padding:15px 0; font-size:16px; font-weight:bold; border:none; border-radius:12px; cursor:pointer; transition:0.3s; color:#fff;}
+.food-btn { background: #3498db; }
+.food-btn:hover { background:#2980b9; }
+.weight-btn { background: #2ecc71; }
+.weight-btn:hover { background:#27ae60; }
+.section{display:none;}
+.input-box input{padding:8px; width:70%; margin:10px 0; border-radius:6px; border:1px solid #444; background:#2c2c2c; color:#fff;}
+.add-btn{background-color:#9b59b6; padding:8px 12px; border-radius:6px; color:white; border:none; cursor:pointer; margin-top:5px;}
+.back-btn{background:#555; color:white; padding:8px 12px; border-radius:6px; border:none; cursor:pointer; margin-top:10px;}
+.food{margin-left:20px; font-size:14px; margin-bottom:4px; cursor:pointer; display:flex; justify-content:space-between; align-items:center;}
+.delete-btn{background:red;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;}
+.motivation{text-align:center; font-size:14px; margin-top:10px; color:#9b59b6;}
+.tip{text-align:center; font-size:12px; margin-top:4px; color:#f39c12;}
+#autocomplete-list { position:absolute; background:#2c2c2c; color:#fff; max-height:150px; overflow-y:auto; width:70%; top:100%; left:15%; border-radius:6px; z-index:1000;}
+.autocomplete-item { padding:5px; cursor:pointer; }
+.autocomplete-item:hover { background:#444; }
+@media screen and (max-width:420px){.button-row{flex-direction:column;}.button-row button{margin:10px 0;}}
+</style>
+</head>
+<body>
+
+<div class="container" id="dashboard">
+<h1>MY STATS 💪🇺🇸🍕</h1>
+<div class="card">
+<h3>Calories Today</h3>
+<div class="display-number" id="dashboardCalories">0</div>
+</div>
+<div class="card">
+<h3>Current Weight</h3>
+<div class="display-number" id="dashboardWeight">0 lbs</div>
+</div>
+<div class="button-row">
+<button class="food-btn" id="foodBtn">Food Tracker</button>
+<button class="weight-btn" id="weightBtn">Weight Tracker</button>
+</div>
+</div>
+
+<div class="container section" id="foodSection">
+<h2>Food Tracker</h2>
+<div class="display-number" id="calorieDisplay">0 Calories</div>
+<div id="foodLog"></div>
+<div class="input-box" style="position:relative;">
+<input type="text" id="foodName" placeholder="Food name" autocomplete="off">
+<div id="autocomplete-list"></div>
+<input type="number" id="foodCalories" placeholder="Calories">
+<button class="add-btn" id="addFoodBtn">Add Food</button>
+</div>
+<button class="back-btn" id="backFromFood">← Back to Dashboard</button>
+</div>
+
+<div class="container section" id="weightSection">
+<h2>Weight Tracker</h2>
+<div class="display-number" id="weightCircle">0 lbs</div>
+<div id="weightDisplay">Last Logged Weight: 0 lbs</div>
+<div class="input-box">
+<input type="number" id="weightInput" placeholder="Enter new weight">
+<button class="add-btn" id="logWeightBtn">Log Weight</button>
+</div>
+<div class="motivation" id="motivationText">Keep going, you got this! 💪</div>
+<div class="tip" id="tipText">Tip: Drink water before meals to help manage appetite.</div>
+<div id="weightLog"></div>
+<button class="back-btn" id="backFromWeight">← Back to Dashboard</button>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded",function(){
+
+const foodDatabase={"Apple":95,"Banana":105,"Orange":62,"Bread":80,"Rice":205,"Chicken":140,"Big Mac":563,"Frozen Pizza":500};
+const tips=["Drink water before meals to help manage appetite.","Get 7-8 hours sleep.","Add a 10-min walk after dinner."];
+
+let foodLog=JSON.parse(localStorage.getItem("foodLog")||"[]");
+let totalCalories=Number(localStorage.getItem("totalCalories"));
+if(isNaN(totalCalories)) totalCalories=0;
+let weightLog=JSON.parse(localStorage.getItem("weightLog")||"[]");
+let lastWeight=Number(localStorage.getItem("lastWeight"));
+if(isNaN(lastWeight)) lastWeight=weightLog.length?weightLog[weightLog.length-1].weight:0;
+let prevWeight=Number(localStorage.getItem("prevWeight"));
+if(isNaN(prevWeight)) prevWeight=lastWeight;
+
+// --- ELEMENTS ---
+const dashboard=document.getElementById("dashboard");
+const foodSection=document.getElementById("foodSection");
+const weightSection=document.getElementById("weightSection");
+const foodInput=document.getElementById("foodName");
+const acList=document.getElementById("autocomplete-list");
+
+// --- NAVIGATION ---
+document.getElementById("foodBtn").addEventListener("click",()=>{dashboard.style.display="none"; foodSection.style.display="block"; updateFoodLog();});
+document.getElementById("weightBtn").addEventListener("click",()=>{dashboard.style.display="none"; weightSection.style.display="block"; document.getElementById("tipText").innerText="Tip: "+tips[Math.floor(Math.random()*tips.length)]; updateWeightLog();});
+document.getElementById("backFromFood").addEventListener("click",()=>{foodSection.style.display="none"; dashboard.style.display="block";});
+document.getElementById("backFromWeight").addEventListener("click",()=>{weightSection.style.display="none"; dashboard.style.display="block";});
+
+// --- DASHBOARD ---
+function updateDashboard(){
+document.getElementById("dashboardCalories").innerText=totalCalories;
+document.getElementById("dashboardWeight").innerText=lastWeight+" lbs";
+}
+
+// --- FOOD LOG ---
+function updateFoodLog(){
+document.getElementById("calorieDisplay").innerText=totalCalories+" Calories";
+const logDiv=document.getElementById("foodLog"); logDiv.innerHTML="";
+foodLog.forEach((f,i)=>{
+const div=document.createElement("div"); div.className="food";
+div.innerHTML=`${f.name} - ${f.calories} cal <button class="delete-btn" data-index="${i}">X</button>`;
+logDiv.appendChild(div);
+});
+document.querySelectorAll(".delete-btn").forEach(btn=>{
+btn.onclick=()=>{const idx=parseInt(btn.dataset.index); totalCalories-=foodLog[idx].calories; foodLog.splice(idx,1); localStorage.setItem("foodLog",JSON.stringify(foodLog)); localStorage.setItem("totalCalories",totalCalories); updateFoodLog(); updateDashboard();}
+});
+}
+
+// --- WEIGHT LOG ---
+function updateWeightLog(){
+document.getElementById("weightCircle").innerText=lastWeight+" lbs";
+const wlog=document.getElementById("weightLog"); wlog.innerHTML="";
+weightLog.forEach((w,i)=>{
+const div=document.createElement("div"); div.className="weight-entry";
+div.innerHTML=`${w.weight} lbs - ${w.lastLogged} <button class="delete-btn" data-index="${i}">X</button>`;
+wlog.appendChild(div);
+});
+document.querySelectorAll("#weightLog .delete-btn").forEach(btn=>{
+btn.onclick=()=>{const idx=parseInt(btn.dataset.index); weightLog.splice(idx,1); lastWeight=weightLog.length?weightLog[weightLog.length-1].weight:0; localStorage.setItem("weightLog",JSON.stringify(weightLog)); localStorage.setItem("lastWeight",lastWeight); updateDashboard(); updateWeightLog();}
+});
+}
+
+// --- AUTOCOMPLETE ---
+foodInput.addEventListener("input",function(){
+const val=this.value.toLowerCase();
+acList.innerHTML="";
+if(!val) return;
+Object.keys(foodDatabase).forEach(name=>{
+if(name.toLowerCase().includes(val)){
+const item=document.createElement("div");
+item.className="autocomplete-item";
+item.innerText=name;
+item.onclick=()=>{foodInput.value=name; document.getElementById("foodCalories").value=foodDatabase[name]; acList.innerHTML="";}
+acList.appendChild(item);
+}
+});
+});
+
+// --- ADD FOOD ---
+document.getElementById("addFoodBtn").onclick=()=>{
+let name=foodInput.value.trim(); if(!name) return;
+let cal=parseInt(document.getElementById("foodCalories").value); if(!cal) cal=foodDatabase[name]||100;
+foodLog.push({name:name, calories:cal}); totalCalories+=cal;
+localStorage.setItem("foodLog",JSON.stringify(foodLog)); localStorage.setItem("totalCalories",totalCalories);
+document.getElementById("foodName").value=""; document.getElementById("foodCalories").value="";
+acList.innerHTML="";
+updateFoodLog(); updateDashboard();
+};
+
+// --- LOG WEIGHT ---
+document.getElementById("logWeightBtn").onclick=()=>{
+let w=parseFloat(document.getElementById("weightInput").value); if(!w)return; prevWeight=lastWeight; lastWeight=w;
+const date=new Date().toLocaleString();
+weightLog.push({weight:w,lastLogged:date}); localStorage.setItem("weightLog",JSON.stringify(weightLog));
+localStorage.setItem("lastWeight",lastWeight); localStorage.setItem("prevWeight",prevWeight);
+document.getElementById("weightInput").value="";
+document.getElementById("tipText").innerText="Tip: "+tips[Math.floor(Math.random()*tips.length)];
+updateDashboard(); updateWeightLog();
+};
+
+// --- INITIAL LOAD ---
+updateDashboard();
+updateFoodLog();
+updateWeightLog();
+});
+</script>
+
+</body>
+</html>
